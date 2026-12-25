@@ -4,6 +4,7 @@ import {
   ref,
   onValue,
   set,
+  update,
   remove
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
@@ -21,8 +22,10 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const articlesRef = ref(db, "articles");
+const trashRef = ref(db, "trash");
 
 let articles = {};
+let trash = {};
 let currentId = "main";
 let editingId = null;
 
@@ -31,12 +34,14 @@ const sidebar = document.getElementById("sidebar");
 const menuToggle = document.getElementById("menu-toggle");
 const articleListEl = document.getElementById("article-list");
 const articleCountEl = document.getElementById("article-count");
+const trashCountEl = document.getElementById("trash-count");
 const searchInput = document.getElementById("search-input");
 const searchResults = document.getElementById("search-results");
 
 const viewArticle = document.getElementById("view-article");
 const viewEditor = document.getElementById("view-editor");
 const viewRecent = document.getElementById("view-recent");
+const viewTrash = document.getElementById("view-trash");
 
 const titleEl = document.getElementById("article-title");
 const categoryEl = document.getElementById("article-category");
@@ -53,11 +58,14 @@ const editorHeading = document.getElementById("editor-heading");
 const editIdInput = document.getElementById("edit-id");
 const editTitleInput = document.getElementById("edit-title");
 const editCategoryInput = document.getElementById("edit-category");
+const deleteWordWrap = document.getElementById("delete-word-wrap");
+const editDeleteWordInput = document.getElementById("edit-delete-word");
 const editInfoboxInput = document.getElementById("edit-infobox");
 const editContentInput = document.getElementById("edit-content");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
 
 const recentListEl = document.getElementById("recent-list");
+const trashListEl = document.getElementById("trash-list");
 const toastEl = document.getElementById("toast");
 
 function showToast(text) {
@@ -112,6 +120,7 @@ function showView(mode) {
   viewArticle.classList.toggle("hidden", mode !== "article");
   viewEditor.classList.toggle("hidden", mode !== "editor");
   viewRecent.classList.toggle("hidden", mode !== "recent");
+  viewTrash.classList.toggle("hidden", mode !== "trash");
   sidebar.classList.remove("open");
 }
 
@@ -129,8 +138,9 @@ function renderSidebar() {
 }
 
 function renderRecent() {
-  const entries = Object.entries(articles)
-    .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+  const entries = Object.entries(articles).sort(
+    (a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)
+  );
 
   recentListEl.innerHTML = entries.length
     ? entries
@@ -144,13 +154,45 @@ function renderRecent() {
     : "<li>Пока нет ни одной статьи.</li>";
 }
 
+function renderTrash() {
+  const entries = Object.entries(trash).sort(
+    (a, b) => (b[1].deletedAt || 0) - (a[1].deletedAt || 0)
+  );
+  trashCountEl.textContent = entries.length;
+
+  if (!entries.length) {
+    trashListEl.innerHTML = "<li>Корзина пуста.</li>";
+    return;
+  }
+
+  trashListEl.innerHTML = entries
+    .map(([id, art]) => {
+      const date = art.deletedAt
+        ? new Date(art.deletedAt).toLocaleString("ru-RU")
+        : "неизвестно";
+      return `
+        <li class="trash-item">
+          <div class="trash-item-info">
+            <strong>${escapeHtml(art.title || id)}</strong>
+            <span>ID: ${escapeHtml(id)} · Удалено: ${date}</span>
+          </div>
+          <div class="trash-item-actions">
+            <button class="secondary-btn" data-restore="${escapeHtml(id)}">Восстановить</button>
+            <button class="danger-btn" data-purge="${escapeHtml(id)}">Удалить навсегда</button>
+          </div>
+        </li>`;
+    })
+    .join("");
+}
+
 function renderArticle(id) {
   currentId = id;
   const art = articles[id];
 
   if (!art) {
     categoryEl.textContent = "";
-    titleEl.textContent = id === "main" ? "Добро пожаловать в Идиапедию" : `Статья «${id}» не найдена`;
+    titleEl.textContent =
+      id === "main" ? "Добро пожаловать в Идиапедию" : `Статья «${id}» не найдена`;
     metaEl.textContent = "";
     infoboxEl.classList.add("hidden");
     contentEl.innerHTML =
@@ -189,16 +231,23 @@ function renderArticle(id) {
   }
 
   contentEl.innerHTML = formatContent(art.content || "");
-  deleteBtn.classList.remove("hidden");
+  deleteBtn.classList.toggle("hidden", id === "main");
   showView("article");
 }
 
 function openEditor(id = null) {
   editingId = id;
   const art = id ? articles[id] : null;
+  const isNew = !art;
+
   editorHeading.textContent = art ? `Редактирование: ${art.title}` : "Новая статья";
   editIdInput.value = id || "";
-  editIdInput.disabled = Boolean(art);
+  editIdInput.disabled = !isNew;
+
+  deleteWordWrap.classList.toggle("hidden", !isNew);
+  editDeleteWordInput.required = isNew;
+  editDeleteWordInput.value = "";
+
   editTitleInput.value = art?.title || "";
   editCategoryInput.value = art?.category || "";
   editInfoboxInput.value = art?.infobox || "";
@@ -213,6 +262,11 @@ function handleRoute() {
     showView("recent");
     return;
   }
+  if (hash === "trash") {
+    renderTrash();
+    showView("trash");
+    return;
+  }
   renderArticle(hash);
 }
 
@@ -222,11 +276,29 @@ editBtn.addEventListener("click", () => openEditor(currentId));
 newArticleBtn.addEventListener("click", () => openEditor(null));
 cancelEditBtn.addEventListener("click", () => handleRoute());
 
+// Перенос статьи в корзину с проверкой кодового слова
 deleteBtn.addEventListener("click", async () => {
-  if (!confirm(`Удалить статью «${articles[currentId]?.title || currentId}»?`)) return;
+  const art = articles[currentId];
+  if (!art || currentId === "main") return;
+
+  if (art.deleteWord) {
+    const entered = prompt("Введите кодовое слово, заданное при создании статьи:");
+    if (entered === null) return;
+    if (entered.trim() !== art.deleteWord) {
+      showToast("Неверное кодовое слово!");
+      return;
+    }
+  } else if (!confirm(`Перенести статью «${art.title || currentId}» в корзину?`)) {
+    return;
+  }
+
   try {
+    await set(ref(db, `trash/${currentId}`), {
+      ...art,
+      deletedAt: Date.now()
+    });
     await remove(ref(db, `articles/${currentId}`));
-    showToast("Статья удалена");
+    showToast("Статья перенесена в корзину");
     location.hash = "#main";
   } catch (err) {
     showToast("Ошибка удаления: проверь правила Firebase");
@@ -234,15 +306,65 @@ deleteBtn.addEventListener("click", async () => {
   }
 });
 
+// Действия в корзине: восстановление и окончательное удаление
+trashListEl.addEventListener("click", async (e) => {
+  const restoreId = e.target.getAttribute("data-restore");
+  const purgeId = e.target.getAttribute("data-purge");
+
+  if (restoreId && trash[restoreId]) {
+    const { deletedAt, ...articleData } = trash[restoreId];
+    try {
+      await set(ref(db, `articles/${restoreId}`), {
+        ...articleData,
+        updatedAt: Date.now()
+      });
+      await remove(ref(db, `trash/${restoreId}`));
+      showToast("Статья восстановлена!");
+    } catch (err) {
+      showToast("Ошибка восстановления");
+      console.error(err);
+    }
+  }
+
+  if (purgeId && trash[purgeId]) {
+    const art = trash[purgeId];
+    if (art.deleteWord) {
+      const entered = prompt("Для окончательного удаления введите кодовое слово статьи:");
+      if (entered === null) return;
+      if (entered.trim() !== art.deleteWord) {
+        showToast("Неверное кодовое слово!");
+        return;
+      }
+    } else if (!confirm("Удалить статью навсегда? Это действие необратимо.")) {
+      return;
+    }
+
+    try {
+      await remove(ref(db, `trash/${purgeId}`));
+      showToast("Статья удалена навсегда");
+    } catch (err) {
+      showToast("Ошибка удаления");
+      console.error(err);
+    }
+  }
+});
+
 editorForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const isNew = !editingId || !articles[editingId];
   const rawId = editingId || slugify(editIdInput.value);
+
   if (!rawId) {
     showToast("Укажите корректный ID статьи");
     return;
   }
 
-  const data = {
+  if (isNew && articles[rawId]) {
+    showToast("Статья с таким ID уже существует");
+    return;
+  }
+
+  const baseData = {
     title: editTitleInput.value.trim(),
     category: editCategoryInput.value.trim(),
     infobox: editInfoboxInput.value.trim(),
@@ -251,7 +373,20 @@ editorForm.addEventListener("submit", async (e) => {
   };
 
   try {
-    await set(ref(db, `articles/${rawId}`), data);
+    if (isNew) {
+      const word = editDeleteWordInput.value.trim();
+      if (!word) {
+        showToast("Придумайте кодовое слово для удаления");
+        return;
+      }
+      await set(ref(db, `articles/${rawId}`), {
+        ...baseData,
+        deleteWord: word
+      });
+    } else {
+      await update(ref(db, `articles/${rawId}`), baseData);
+    }
+
     showToast("Сохранено в Firebase!");
     location.hash = `#${encodeURIComponent(rawId)}`;
     handleRoute();
@@ -290,13 +425,13 @@ searchResults.addEventListener("click", () => {
 
 window.addEventListener("hashchange", handleRoute);
 
-// Подписка на обновления из Firebase в реальном времени
+// Подписка на статьи
 onValue(
   articlesRef,
   (snapshot) => {
     articles = snapshot.val() || {};
     renderSidebar();
-    if (viewEditor.classList.contains("hidden")) {
+    if (viewEditor.classList.contains("hidden") && viewTrash.classList.contains("hidden")) {
       handleRoute();
     }
   },
@@ -306,3 +441,9 @@ onValue(
     contentEl.innerHTML = "<p>Проверь правила доступа (Rules) в Realtime Database.</p>";
   }
 );
+
+// Подписка на корзину
+onValue(trashRef, (snapshot) => {
+  trash = snapshot.val() || {};
+  renderTrash();
+});
