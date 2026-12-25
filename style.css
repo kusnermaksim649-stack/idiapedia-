@@ -311,6 +311,47 @@ h1 {
 .recent-list a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .recent-list span { color: var(--muted); font-size: 12px; }
 
+/* Корзина */
+.trash-hint {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.trash-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.trash-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg);
+  margin-bottom: 10px;
+}
+
+.trash-item-info strong {
+  display: block;
+  font-size: 15px;
+}
+
+.trash-item-info span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.trash-item-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .toast {
   position: fixed;
   bottom: 20px;
