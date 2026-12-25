@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Идиапедия — Свободная энциклопедия</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-btn" aria-label="Меню">☰</button>
+    <a href="#main" class="logo">
+      <span class="logo-mark">И</span>
+      <span class="logo-text">Идиапедия</span>
+    </a>
+    <div class="search-wrap">
+      <input id="search-input" type="search" placeholder="Поиск по статьям..." autocomplete="off" />
+      <div id="search-results" class="search-results hidden"></div>
+    </div>
+    <button id="new-article-btn" class="primary-btn">+ Статья</button>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-section">
+        <h3>Навигация</h3>
+        <a href="#main" class="nav-link">Главная страница</a>
+        <a href="#recent" id="recent-link" class="nav-link">Недавние правки</a>
+      </div>
+      <div class="sidebar-section">
+        <h3>Статьи (<span id="article-count">0</span>)</h3>
+        <ul id="article-list" class="article-list"></ul>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="view-article" class="article-view">
+        <div class="article-header">
+          <div>
+            <div id="article-category" class="category-badge"></div>
+            <h1 id="article-title">Загрузка...</h1>
+          </div>
+          <div class="article-actions">
+            <button id="edit-btn" class="secondary-btn">Редактировать</button>
+            <button id="delete-btn" class="danger-btn">Удалить</button>
+          </div>
+        </div>
+
+        <div id="article-meta" class="article-meta"></div>
+
+        <div class="article-body-wrap">
+          <aside id="infobox" class="infobox hidden"></aside>
+          <article id="article-content" class="article-content"></article>
+        </div>
+      </div>
+
+      <div id="view-editor" class="editor-view hidden">
+        <h2 id="editor-heading">Редактирование статьи</h2>
+        <form id="editor-form">
+          <label>
+            ID статьи (латиница, цифры, дефис — будет в URL)
+            <input id="edit-id" type="text" placeholder="например: main или object-01" required />
+          </label>
+          <label>
+            Заголовок
+            <input id="edit-title" type="text" placeholder="Название статьи" required />
+          </label>
+          <label>
+            Категория
+            <input id="edit-category" type="text" placeholder="Например: Объекты, Персонажи, Справка" />
+          </label>
+          <label>
+            Инфобокс (по одной строке в формате <code>Ключ: Значение</code>)
+            <textarea id="edit-infobox" rows="4" placeholder="Класс: Кетер&#10;Статус: Активен&#10;Локация: Сектор 4"></textarea>
+          </label>
+          <label>
+            Текст статьи (поддерживаются ссылки вида <code>[[Название статьи]]</code> и заголовки с <code>## </code>)
+            <textarea id="edit-content" rows="12" placeholder="Напишите текст статьи..."></textarea>
+          </label>
+          <div class="editor-buttons">
+            <button type="submit" class="primary-btn">Сохранить в Firebase</button>
+            <button type="button" id="cancel-edit-btn" class="secondary-btn">Отмена</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="view-recent" class="recent-view hidden">
+        <h1>Недавние правки</h1>
+        <ul id="recent-list" class="recent-list"></ul>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
