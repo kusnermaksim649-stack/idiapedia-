@@ -25,7 +25,8 @@
       <div class="sidebar-section">
         <h3>Навигация</h3>
         <a href="#main" class="nav-link">Главная страница</a>
-        <a href="#recent" id="recent-link" class="nav-link">Недавние правки</a>
+        <a href="#recent" class="nav-link">Недавние правки</a>
+        <a href="#trash" class="nav-link">Корзина (<span id="trash-count">0</span>)</a>
       </div>
       <div class="sidebar-section">
         <h3>Статьи (<span id="article-count">0</span>)</h3>
@@ -42,7 +43,7 @@
           </div>
           <div class="article-actions">
             <button id="edit-btn" class="secondary-btn">Редактировать</button>
-            <button id="delete-btn" class="danger-btn">Удалить</button>
+            <button id="delete-btn" class="danger-btn">В корзину</button>
           </div>
         </div>
 
@@ -59,7 +60,7 @@
         <form id="editor-form">
           <label>
             ID статьи (латиница, цифры, дефис — будет в URL)
-            <input id="edit-id" type="text" placeholder="например: main или object-01" required />
+            <input id="edit-id" type="text" placeholder="например: main или moya-statya" required />
           </label>
           <label>
             Заголовок
@@ -67,11 +68,15 @@
           </label>
           <label>
             Категория
-            <input id="edit-category" type="text" placeholder="Например: Объекты, Персонажи, Справка" />
+            <input id="edit-category" type="text" placeholder="Например: Персонажи, Игры, Места, Справка" />
+          </label>
+          <label id="delete-word-wrap">
+            Кодовое слово для удаления (задаётся один раз при создании)
+            <input id="edit-delete-word" type="text" placeholder="Запомни это слово — оно понадобится для удаления" autocomplete="off" />
           </label>
           <label>
             Инфобокс (по одной строке в формате <code>Ключ: Значение</code>)
-            <textarea id="edit-infobox" rows="4" placeholder="Класс: Кетер&#10;Статус: Активен&#10;Локация: Сектор 4"></textarea>
+            <textarea id="edit-infobox" rows="4" placeholder="Тип: Пример&#10;Статус: Активен&#10;Автор: Твоё имя"></textarea>
           </label>
           <label>
             Текст статьи (поддерживаются ссылки вида <code>[[Название статьи]]</code> и заголовки с <code>## </code>)
@@ -87,6 +92,12 @@
       <div id="view-recent" class="recent-view hidden">
         <h1>Недавние правки</h1>
         <ul id="recent-list" class="recent-list"></ul>
+      </div>
+
+      <div id="view-trash" class="trash-view hidden">
+        <h1>Корзина</h1>
+        <p class="trash-hint">Здесь лежат удалённые статьи. Их можно восстановить или стереть навсегда (потребуется кодовое слово, заданное при создании).</p>
+        <ul id="trash-list" class="trash-list"></ul>
       </div>
     </main>
   </div>
