@@ -26,9 +26,13 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9а-яё_-]+/g, "-").replace(/^-+|-+$/g, "");
 
-function closeSidebar() {
-  $("sidebar").classList.remove("open");
-  document.body.style.overflow = "";
+function setSidebarOpen(open) {
+  const isMobile = window.innerWidth <= 768;
+  const active = Boolean(open && isMobile);
+  $("sidebar").classList.toggle("open", active);
+  $("backdrop").classList.toggle("hidden", !active);
+  document.documentElement.style.overflow = active ? "hidden" : "";
+  document.body.style.overflow = active ? "hidden" : "";
 }
 
 function toast(msg) {
@@ -81,7 +85,7 @@ function setView(name) {
   for (const [k, id] of [["article", "view-article"], ["editor", "view-editor"], ["recent", "view-recent"], ["trash", "view-trash"]]) {
     $(id).classList.toggle("hidden", k !== name);
   }
-  closeSidebar();
+  setSidebarOpen(false);
 }
 
 function renderSidebar() {
@@ -159,13 +163,10 @@ function route() {
   renderArticle(h);
 }
 
-$("menu-toggle").onclick = () => {
-  const sb = $("sidebar");
-  const open = sb.classList.toggle("open");
-  document.body.style.overflow = open && window.innerWidth <= 768 ? "hidden" : "";
-};
+$("menu-toggle").onclick = () => setSidebarOpen(!$("sidebar").classList.contains("open"));
+$("backdrop").onclick = () => setSidebarOpen(false);
 window.addEventListener("resize", () => {
-  if (window.innerWidth > 768) document.body.style.overflow = "";
+  if (window.innerWidth > 768) setSidebarOpen(false);
 });
 $("edit-btn").onclick = () => openEditor(currentId);
 $("new-article-btn").onclick = () => openEditor(null);
@@ -233,6 +234,14 @@ $("search-input").oninput = () => {
   if (!q) return box.classList.add("hidden");
   const m = Object.entries(articles).filter(([id, a]) => `${id} ${a.title || ""} ${a.content || ""}`.toLowerCase().includes(q));
   box.innerHTML = m.length ? m.slice(0, 8).map(([id, a]) => `<a class="search-item" href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a>`).join("") : `<div class="search-item">Ничего не найдено</div>`;
+  box.classList.remove("hidden");
+};
+$("search-results").onclick = () => { $("search-results").classList.add("hidden"); $("search-input").value = ""; };
+window.addEventListener("hashchange", route);
+
+onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
+onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
+">Ничего не найдено</div>`;
   box.classList.remove("hidden");
 };
 $("search-results").onclick = () => { $("search-results").classList.add("hidden"); $("search-input").value = ""; };
