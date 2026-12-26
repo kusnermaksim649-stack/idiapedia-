@@ -30,10 +30,12 @@ let articles = {};
 let trash = {};
 let media = {};
 let globalUpdate = null;
+let articlesLoaded = false;
+let dbError = null;
 let currentId = "main";
 let editingId = null;
 let pendingHeroKey = null;
-let pendingMediaTarget = "article"; // "article" | "quote"
+let pendingMediaTarget = "article";
 
 const SETTINGS_KEY = "idiapedia_settings_v1";
 const settings = loadSettings();
@@ -119,7 +121,8 @@ const toastEl = document.getElementById("toast");
 function showToast(text) {
   toastEl.textContent = text;
   toastEl.classList.remove("hidden");
-  setTimeout(() => toastEl.classList.add("hidden"), 2500);
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.add("hidden"), 2500);
 }
 
 function escapeHtml(str) {
@@ -142,7 +145,6 @@ function slugify(str) {
     .replace(/^-+|-+$/g, "");
 }
 
-// Сжатие фото в base64 для сохранения в Firebase Realtime Database
 function encodeImageFile(file, maxWidth = 1100, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -175,12 +177,10 @@ async function saveMediaToFirebase(file) {
 function formatInline(raw) {
   let s = escapeHtml(raw);
 
-  // Ссылка как в Telegram: [Текст](https://...)
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
     return `<a class="tg-link" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
   });
 
-  // Внутренняя ссылка на статью [[Название]]
   s = s.replace(/\[\[([^\]]+)\]\]/g, (_, label) => {
     const clean = label.trim();
     const found = Object.entries(articles).find(
@@ -192,7 +192,6 @@ function formatInline(raw) {
     return `<a href="#${encodeURIComponent(slugify(clean))}" class="missing-link">${clean}</a>`;
   });
 
-  // Форматирование текста
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/__([^_]+)__/g, "<u>$1</u>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
@@ -210,7 +209,6 @@ function formatContent(raw) {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Блок цитаты (> ...) с поддержкой фото внутри цитаты [quote-img:key]
     if (/^\s*>\s?/.test(line)) {
       const quoteLines = [];
       while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
@@ -235,7 +233,7 @@ function formatContent(raw) {
           const src = media[k]?.dataUrl;
           return src
             ? `<div class="wiki-quote-photo-frame"><img src="${escapeAttr(src)}" alt="Фото в цитате" loading="lazy" /></div>`
-            : `<div class="wiki-quote-photo-frame"><small>Фото (${escapeHtml(k)}) загружается...</small></div>`;
+            : `<div class="wiki-quote-photo-frame"><small>Фото (${escapeHtml(k)}) недоступно</small></div>`;
         })
         .join("");
 
@@ -245,14 +243,13 @@ function formatContent(raw) {
       continue;
     }
 
-    // Одиночное фото в тексте [img:key]
     const imgMatch = line.trim().match(/^\[img:([a-zA-Z0-9_-]+)\]$/);
     if (imgMatch) {
       const src = media[imgMatch[1]]?.dataUrl;
       blocks.push(
         src
           ? `<img class="article-photo" src="${escapeAttr(src)}" alt="Фото статьи" loading="lazy" />`
-          : `<p><small>Фото (${escapeHtml(imgMatch[1])}) загружается...</small></p>`
+          : `<p><small>Фото (${escapeHtml(imgMatch[1])}) недоступно</small></p>`
       );
       i++;
       continue;
@@ -288,6 +285,295 @@ function formatContent(raw) {
 
 function showView(mode) {
   viewArticle.classList.toggle("hidden", mode !== "article");
+  viewEditor.classList.toggle("hidden", mode !== "editor");
+  viewRecent.classList.toggle("hidden", mode !== "recent");
+  viewTrash.classList.toggle("hidden", mode !== "trash");
+  viewSettings.classList.toggle("hidden", mode !== "settings");
+  sidebar.classList.remove("open");
+}
+
+function renderSidebar() {
+  const entries = Object.entries(articles).sort((a, b) =>
+    (a[1].title || a[0]).localeCompare(b[1].title || b[0], "ru")
+  );
+  articleCountEl.textContent = entries.length;
+  articleListEl.innerHTML = entries
+    .map(
+      ([id, art]) =>
+        `<li><a href="#${encodeURIComponent(id)}">${escapeHtml(art.title || id)}</a></li>`
+    )
+    .join("");
+}
+
+function renderRecent() {
+  const entries = Object.entries(articles).sort(
+    (a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)
+  );
+  recentListEl.innerHTML = entries.length
+    ? entries
+        .map(([id, art]) => {
+          const date = art.updatedAt ? new Date(art.updatedAt).toLocaleString("ru-RU") : "неизвестно";
+          return `<li><a href="#${encodeURIComponent(id)}">${escapeHtml(art.title || id)}</a><span>${date}</span></li>`;
+        })
+        .join("")
+    : "<li>Пока нет ни одной статьи.</li>";
+}
+
+function renderTrash() {
+  const entries = Object.entries(trash).sort(
+    (a, b) => (b[1].deletedAt || 0) - (a[1].deletedAt || 0)
+  );
+  trashCountEl.textContent = entries.length;
+
+  trashListEl.innerHTML = entries.length
+    ? entries
+        .map(([id, art]) => {
+          const date = art.deletedAt ? new Date(art.deletedAt).toLocaleString("ru-RU") : "неизвестно";
+          return `
+            <li class="trash-item">
+              <div class="trash-item-info">
+                <strong>${escapeHtml(art.title || id)}</strong>
+                <span>ID: ${escapeHtml(id)} · Удалено: ${date}</span>
+              </div>
+              <div class="trash-item-actions">
+                <button class="secondary-btn" data-restore="${escapeAttr(id)}">Восстановить</button>
+                <button class="danger-btn" data-purge="${escapeAttr(id)}">Удалить навсегда</button>
+              </div>
+            </li>`;
+        })
+        .join("")
+    : "<li>Корзина пуста.</li>";
+}
+
+function renderGlobalUpdate(isMain) {
+  if (!isMain) {
+    globalUpdateBox.classList.add("hidden");
+    return;
+  }
+  globalUpdateBox.classList.remove("hidden");
+  globalUpdateText.textContent = globalUpdate?.text || "Пока обновлений нет. Нажми «Изменить», чтобы добавить.";
+  globalUpdateDate.textContent = globalUpdate?.updatedAt
+    ? `Обновлено: ${new Date(globalUpdate.updatedAt).toLocaleString("ru-RU")}`
+    : "";
+}
+
+function renderArticle(id) {
+  currentId = id;
+  const art = articles[id];
+  const isMain = id === "main";
+  renderGlobalUpdate(isMain);
+
+  const heroSrc = art?.heroMediaKey ? media[art.heroMediaKey]?.dataUrl : "";
+  if (heroSrc && /^data:image\/(jpeg|png|webp|gif);base64,/i.test(heroSrc)) {
+    heroBanner.classList.add("has-bg");
+    heroBanner.style.backgroundImage = `url("${heroSrc}")`;
+  } else {
+    heroBanner.classList.remove("has-bg");
+    heroBanner.style.backgroundImage = "";
+  }
+
+  if (dbError && !articlesLoaded) {
+    categoryEl.textContent = "Ошибка Firebase";
+    titleEl.textContent = "Не удалось загрузить базу";
+    metaEl.textContent = "";
+    infoboxEl.classList.add("hidden");
+    contentEl.innerHTML = `<p>Проверь правила Realtime Database (Rules) в консоли Firebase. Код ошибки: <code>${escapeHtml(dbError.code || dbError.message || "unknown")}</code></p>`;
+    deleteBtn.classList.add("hidden");
+    showView("article");
+    return;
+  }
+
+  if (!art) {
+    categoryEl.textContent = "";
+    titleEl.textContent = isMain ? "Добро пожаловать в Идиапедию" : `Статья «${id}» не найдена`;
+    metaEl.textContent = articlesLoaded ? "" : "Подключаемся к базе...";
+    infoboxEl.classList.add("hidden");
+    contentEl.innerHTML = isMain
+      ? `<p>Интерфейс готов. Нажми <strong>«Редактировать»</strong> или <strong>«+ Статья»</strong>, чтобы создать первую страницу.</p>`
+      : `<p>Статья не создана. Нажми <strong>«Редактировать»</strong>, чтобы добавить её.</p>`;
+    deleteBtn.classList.add("hidden");
+    showView("article");
+    return;
+  }
+
+  categoryEl.textContent = art.category || "";
+  titleEl.textContent = art.title || id;
+  metaEl.textContent = art.updatedAt
+    ? `Последнее изменение: ${new Date(art.updatedAt).toLocaleString("ru-RU")}`
+    : "";
+
+  const infoboxLines = (art.infobox || "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.includes(":"));
+  if (!settings.hideLegacyInfobox && infoboxLines.length) {
+    const rows = infoboxLines
+      .map((line) => {
+        const idx = line.indexOf(":");
+        return `<tr><th>${escapeHtml(line.slice(0, idx).trim())}</th><td>${escapeHtml(line.slice(idx + 1).trim())}</td></tr>`;
+      })
+      .join("");
+    infoboxEl.innerHTML = `<div class="infobox-title">Данные</div><table>${rows}</table>`;
+    infoboxEl.classList.remove("hidden");
+  } else {
+    infoboxEl.classList.add("hidden");
+  }
+
+  contentEl.innerHTML = formatContent(art.content || "");
+  deleteBtn.classList.toggle("hidden", isMain);
+  showView("article");
+}
+
+function openEditor(id = null) {
+  editingId = id;
+  const art = id ? articles[id] : null;
+  const isNew = !art;
+
+  editorHeading.textContent = art ? `Редактирование: ${art.title}` : "Новая статья";
+  editIdInput.value = id || "";
+  editIdInput.disabled = !isNew;
+
+  deleteWordWrap.classList.toggle("hidden", !isNew);
+  editDeleteWordInput.required = isNew;
+  editDeleteWordInput.value = "";
+
+  pendingHeroKey = art?.heroMediaKey || null;
+  heroStatus.textContent = pendingHeroKey ? `Фон задан (${pendingHeroKey})` : "Фон не задан";
+
+  editTitleInput.value = art?.title || "";
+  editCategoryInput.value = art?.category || "";
+  editInfoboxInput.value = art?.infobox || "";
+  editContentInput.value = art?.content || "";
+  showView("editor");
+}
+
+function wrapSelection(before, after = "") {
+  const ta = editContentInput;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  const selected = ta.value.slice(start, end) || "текст";
+  ta.value = ta.value.slice(0, start) + before + selected + after + ta.value.slice(end);
+  ta.focus();
+}
+
+function handleRoute() {
+  const hash = decodeURIComponent(location.hash.replace(/^#/, "")) || "main";
+  if (hash === "recent") { renderRecent(); showView("recent"); return; }
+  if (hash === "trash") { renderTrash(); showView("trash"); return; }
+  if (hash === "settings") {
+    themeSelect.value = settings.theme;
+    compactToggle.checked = Boolean(settings.compact);
+    hideLegacyInfoboxToggle.checked = Boolean(settings.hideLegacyInfobox);
+    showView("settings");
+    return;
+  }
+  renderArticle(hash);
+}
+
+menuToggle.addEventListener("click", () => sidebar.classList.toggle("open"));
+editBtn.addEventListener("click", () => openEditor(currentId));
+newArticleBtn.addEventListener("click", () => openEditor(null));
+cancelEditBtn.addEventListener("click", () => handleRoute());
+
+editGlobalBtn.addEventListener("click", async () => {
+  const nextText = prompt("Текст глобального обновления на главной:", globalUpdate?.text || "");
+  if (nextText === null) return;
+  try {
+    await set(globalUpdateRef, { text: nextText.trim(), updatedAt: Date.now() });
+    showToast("Глобальное обновление сохранено");
+  } catch {
+    showToast("Ошибка сохранения");
+  }
+});
+
+pickHeroBtn.addEventListener("click", () => heroFileInput.click());
+clearHeroBtn.addEventListener("click", () => {
+  pendingHeroKey = null;
+  heroStatus.textContent = "Фон не задан";
+});
+heroFileInput.addEventListener("change", async () => {
+  const file = heroFileInput.files?.[0];
+  if (!file) return;
+  try {
+    showToast("Кодируем фон...");
+    pendingHeroKey = await saveMediaToFirebase(file);
+    heroStatus.textContent = `Фон готов (${pendingHeroKey})`;
+    showToast("Фон загружен");
+  } catch {
+    showToast("Не удалось обработать фото");
+  } finally {
+    heroFileInput.value = "";
+  }
+});
+
+document.querySelectorAll(".editor-toolbar button[data-fmt]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const fmt = btn.getAttribute("data-fmt");
+    if (fmt === "bold") wrapSelection("**", "**");
+    if (fmt === "italic") wrapSelection("*", "*");
+    if (fmt === "underline") wrapSelection("__", "__");
+    if (fmt === "strike") wrapSelection("~~", "~~");
+    if (fmt === "code") wrapSelection("`", "`");
+    if (fmt === "wikilink") wrapSelection("[[", "]]");
+    if (fmt === "tglink") {
+      const url = prompt("Вставь ссылку (https://...):", "https://");
+      if (!url) return;
+      wrapSelection("[", `](${url.trim()})`);
+    }
+    if (fmt === "quote") wrapSelection("> ");
+  });
+});
+
+insertPhotoBtn.addEventListener("click", () => {
+  pendingMediaTarget = "article";
+  mediaFileInput.click();
+});
+insertQuotePhotoBtn.addEventListener("click", () => {
+  pendingMediaTarget = "quote";
+  mediaFileInput.click();
+});
+
+mediaFileInput.addEventListener("change", async () => {
+  const file = mediaFileInput.files?.[0];
+  if (!file) return;
+  try {
+    showToast("Кодируем фото в базу...");
+    const key = await saveMediaToFirebase(file);
+    const marker = pendingMediaTarget === "quote" ? `\n> [quote-img:${key}]\n` : `\n[img:${key}]\n`;
+    wrapSelection(marker, "");
+    showToast("Фото вставлено");
+  } catch {
+    showToast("Ошибка кодирования фото");
+  } finally {
+    mediaFileInput.value = "";
+  }
+});
+
+deleteBtn.addEventListener("click", async () => {
+  const art = articles[currentId];
+  if (!art || currentId === "main") return;
+
+  if (art.deleteWord) {
+    const entered = prompt("Введите кодовое слово, заданное при создании статьи:");
+    if (entered === null) return;
+    if (entered.trim() !== art.deleteWord) {
+      showToast("Неверное кодовое слово!");
+      return;
+    }
+  } else if (!confirm("Перенести статью в корзину?")) return;
+
+  try {
+    await set(ref(db, `trash/${currentId}`), { ...art, deletedAt: Date.now() });
+    await remove(ref(db, `articles/${currentId}`));
+    showToast("Статья в корзине");
+    location.hash = "#main";
+  } catch {
+    showToast("Ошибка удаления");
+  }
+});
+
+trashListEl.addEventListener("click", async (e) => {
+  const restoreId = e.talassList.toggle("hidden", mode !== "article");
   viewEditor.classList.toggle("hidden", mode !== "editor");
   viewRecent.classList.toggle("hidden", mode !== "recent");
   viewTrash.classList.toggle("hidden", mode !== "trash");
