@@ -13,8 +13,9 @@
 
 * { box-sizing: border-box; }
 
-body {
+html, body {
   margin: 0;
+  min-height: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -26,7 +27,7 @@ body {
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   height: var(--topbar-h);
   background: var(--surface);
   border-bottom: 1px solid var(--border-light);
@@ -47,7 +48,7 @@ body {
 #search-input { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; font-size: 14px; }
 .search-results {
   position: absolute; top: 100%; left: 0; right: 0; background: var(--surface);
-  border: 1px solid var(--border); border-top: none; max-height: 260px; overflow-y: auto; z-index: 30;
+  border: 1px solid var(--border); border-top: none; max-height: 260px; overflow-y: auto; z-index: 40;
 }
 .search-item { display: block; padding: 8px 12px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border-light); font-size: 14px; }
 .search-item:hover { background: var(--bg); }
@@ -62,13 +63,16 @@ body {
 
 .layout {
   display: flex;
-  height: calc(100dvh - var(--topbar-h));
-  overflow: hidden;
+  align-items: flex-start;
+  min-height: calc(100vh - var(--topbar-h));
 }
 
 .sidebar {
-  width: 255px;
+  position: sticky;
+  top: var(--topbar-h);
+  width: 260px;
   flex-shrink: 0;
+  height: calc(100vh - var(--topbar-h));
   background: var(--bg);
   border-right: 1px solid var(--border-light);
   padding: 16px;
@@ -81,7 +85,6 @@ body {
 .nav-link { display: block; padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; color: var(--accent); text-decoration: none; font-size: 14px; }
 .nav-link:hover { background: var(--surface); }
 
-/* Разделение статей в боковом меню */
 .article-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .article-list li {
   background: var(--surface);
@@ -96,11 +99,9 @@ body {
 
 .content {
   flex: 1;
+  min-width: 0;
   background: var(--surface);
   padding: 24px 32px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
 }
 .article-header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--border-light); padding-bottom: 10px; }
 h1 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; }
@@ -113,11 +114,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; 
   font-family: Georgia, serif; font-weight: 500;
   border-bottom: 1px solid var(--border-light); padding-bottom: 6px; margin: 28px 0 12px;
 }
-.article-content hr {
-  border: none;
-  border-top: 1px dashed var(--border);
-  margin: 24px 0;
-}
+.article-content hr { border: none; border-top: 1px dashed var(--border); margin: 24px 0; }
 .article-content a { color: var(--accent); text-decoration: none; }
 .article-content a:hover { text-decoration: underline; }
 .article-content a.missing-link { color: var(--danger); }
@@ -134,18 +131,10 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; 
 .editor-toolbar button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); cursor: pointer; font-size: 13px; }
 .editor-buttons { display: flex; gap: 10px; }
 
-/* Разделение карточек в «Недавних правках» и «Корзине» */
 .recent-list, .trash-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .recent-list li, .trash-item {
-  padding: 12px 14px;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  background: var(--bg);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
+  padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 8px;
+  background: var(--bg); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px;
 }
 .recent-list a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .recent-list span { color: var(--muted); font-size: 12px; }
@@ -154,23 +143,20 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; 
 .toast { position: fixed; bottom: 20px; right: 20px; background: #202122; color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 14px; z-index: 50; }
 
 @media (max-width: 768px) {
-  .layout {
-    height: auto;
-    min-height: calc(100dvh - var(--topbar-h));
-    overflow: visible;
-  }
   .sidebar {
     position: fixed;
     top: var(--topbar-h);
     left: 0;
     bottom: 0;
-    height: calc(100dvh - var(--topbar-h));
+    width: min(82vw, 300px);
+    height: auto;
     z-index: 25;
     transform: translateX(-100%);
     transition: transform 0.2s;
-    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.15);
+    box-shadow: 2px 0 14px rgba(0, 0, 0, 0.22);
+    touch-action: pan-y;
   }
   .sidebar.open { transform: translateX(0); }
-  .content { padding: 16px; overflow-y: visible; }
+  .content { padding: 16px; width: 100%; }
   .logo-text { display: none; }
 }
