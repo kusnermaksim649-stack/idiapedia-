@@ -56,6 +56,7 @@ function formatContent(raw) {
 
   while (i < lines.length) {
     const line = lines[i];
+    if (/^-{3,}\s*$/.test(line.trim())) { out.push("<hr>"); i++; continue; }
     if (/^\s*>\s?/.test(line)) {
       const q = [];
       while (i < lines.length && /^\s*>\s?/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
@@ -65,7 +66,7 @@ function formatContent(raw) {
     if (!line.trim()) { i++; continue; }
     if (line.startsWith("## ")) { out.push(`<h2>${formatInline(line.slice(3))}</h2>`); i++; continue; }
     const p = [];
-    while (i < lines.length && lines[i].trim() && !/^\s*>\s?/.test(lines[i]) && !lines[i].startsWith("## ")) p.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^-{3,}\s*$/.test(lines[i].trim()) && !/^\s*>\s?/.test(lines[i]) && !lines[i].startsWith("## ")) p.push(lines[i++]);
     out.push(`<p>${p.map(formatInline).join("<br>")}</p>`);
   }
   return out.join("");
@@ -81,7 +82,9 @@ function setView(name) {
 function renderSidebar() {
   const list = Object.entries(articles).sort((a, b) => (a[1].title || a[0]).localeCompare(b[1].title || b[0], "ru"));
   $("article-count").textContent = list.length;
-  $("article-list").innerHTML = list.map(([id, a]) => `<li><a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a></li>`).join("");
+  $("article-list").innerHTML = list
+    .map(([id, a]) => `<li><a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a><small>${esc(a.category || "Статья")}</small></li>`)
+    .join("");
 }
 
 function renderRecent() {
