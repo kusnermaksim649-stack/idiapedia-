@@ -26,6 +26,11 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9а-яё_-]+/g, "-").replace(/^-+|-+$/g, "");
 
+function closeSidebar() {
+  $("sidebar").classList.remove("open");
+  document.body.style.overflow = "";
+}
+
 function toast(msg) {
   const el = $("toast");
   el.textContent = msg;
@@ -76,8 +81,7 @@ function setView(name) {
   for (const [k, id] of [["article", "view-article"], ["editor", "view-editor"], ["recent", "view-recent"], ["trash", "view-trash"]]) {
     $(id).classList.toggle("hidden", k !== name);
   }
-  $("sidebar").classList.remove("open");
-  document.body.style.overflow = "";
+  closeSidebar();
 }
 
 function renderSidebar() {
@@ -157,9 +161,12 @@ function route() {
 
 $("menu-toggle").onclick = () => {
   const sb = $("sidebar");
-  sb.classList.toggle("open");
-  document.body.style.overflow = sb.classList.contains("open") ? "hidden" : "";
+  const open = sb.classList.toggle("open");
+  document.body.style.overflow = open && window.innerWidth <= 768 ? "hidden" : "";
 };
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 768) document.body.style.overflow = "";
+});
 $("edit-btn").onclick = () => openEditor(currentId);
 $("new-article-btn").onclick = () => openEditor(null);
 $("cancel-edit-btn").onclick = route;
@@ -229,6 +236,11 @@ $("search-input").oninput = () => {
   box.classList.remove("hidden");
 };
 $("search-results").onclick = () => { $("search-results").classList.add("hidden"); $("search-input").value = ""; };
+window.addEventListener("hashchange", route);
+
+onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
+onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
+"; };
 window.addEventListener("hashchange", route);
 
 onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
