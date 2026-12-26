@@ -8,104 +8,111 @@
 </head>
 <body>
   <header class="topbar">
-    <button id="menu-toggle" class="icon-btn" aria-label="Меню">☰</button>
     <a href="#main" class="logo">
       <span class="logo-mark">И</span>
       <span class="logo-text">Идиапедия</span>
     </a>
-    <div class="search-wrap">
-      <input id="search-input" type="search" placeholder="Поиск по статьям..." autocomplete="off" />
-      <div id="search-results" class="search-results hidden"></div>
-    </div>
+
+    <nav class="topnav">
+      <a href="#articles" class="nav-btn">Статьи</a>
+      <a href="#recent" class="nav-btn">Правки</a>
+      <a href="#trash" class="nav-btn">Корзина (<span id="trash-count">0</span>)</a>
+    </nav>
+
     <button id="new-article-btn" class="primary-btn">+ Статья</button>
   </header>
 
-  <div id="backdrop" class="backdrop hidden"></div>
-
-  <div class="layout">
-    <aside id="sidebar" class="sidebar">
-      <div class="sidebar-section">
-        <h3>Навигация</h3>
-        <a href="#main" class="nav-link">Главная страница</a>
-        <a href="#recent" class="nav-link">Недавние правки</a>
-        <a href="#trash" class="nav-link">Корзина (<span id="trash-count">0</span>)</a>
-      </div>
-      <div class="sidebar-section">
-        <h3>Статьи (<span id="article-count">0</span>)</h3>
-        <ul id="article-list" class="article-list"></ul>
-      </div>
-    </aside>
-
-    <main class="content">
-      <div id="view-article">
-        <div class="article-header">
-          <div>
-            <div id="article-category" class="category-badge"></div>
-            <h1 id="article-title">Загрузка...</h1>
-          </div>
-          <div class="article-actions">
-            <button id="edit-btn" class="secondary-btn">Редактировать</button>
-            <button id="delete-btn" class="danger-btn">В корзину</button>
-          </div>
+  <main class="container">
+    <!-- Просмотр статьи -->
+    <section id="view-article" class="card">
+      <div class="article-header">
+        <div>
+          <div id="article-category" class="category-badge"></div>
+          <h1 id="article-title">Загрузка...</h1>
         </div>
-        <div id="article-meta" class="article-meta"></div>
-        <article id="article-content" class="article-content"></article>
+        <div class="article-actions">
+          <button id="edit-btn" class="secondary-btn">Редактировать</button>
+          <button id="delete-btn" class="danger-btn">В корзину</button>
+        </div>
+      </div>
+      <div id="article-meta" class="article-meta"></div>
+      <article id="article-content" class="article-content"></article>
+    </section>
+
+    <!-- Отдельный экран списка статей -->
+    <section id="view-articles" class="card hidden">
+      <div class="section-head">
+        <h1>Все статьи (<span id="article-count">0</span>)</h1>
       </div>
 
-      <div id="view-editor" class="hidden">
-        <h2 id="editor-heading">Редактирование статьи</h2>
-        <form id="editor-form">
-          <label>
-            ID статьи (латиница, цифры, дефис)
-            <input id="edit-id" type="text" required />
-          </label>
-          <label>
-            Заголовок
-            <input id="edit-title" type="text" required />
-          </label>
-          <label>
-            Раздел
-            <input id="edit-category" type="text" />
-          </label>
-          <label id="delete-word-wrap">
-            Кодовое слово для удаления (задаётся один раз при создании)
-            <input id="edit-delete-word" type="text" autocomplete="off" />
-          </label>
-
-          <div class="editor-toolbar">
-            <button type="button" data-fmt="h2">Заголовок</button>
-            <button type="button" data-fmt="bold"><b>Ж</b></button>
-            <button type="button" data-fmt="italic"><i>К</i></button>
-            <button type="button" data-fmt="underline"><u>Ч</u></button>
-            <button type="button" data-fmt="strike"><s>З</s></button>
-            <button type="button" data-fmt="code">Код</button>
-            <button type="button" data-fmt="quote">Цитата</button>
-            <button type="button" data-fmt="tglink">Ссылка</button>
-            <button type="button" data-fmt="wikilink">[[Статья]]</button>
-          </div>
-
-          <label>
-            Текст статьи
-            <textarea id="edit-content" rows="14"></textarea>
-          </label>
-          <div class="editor-buttons">
-            <button type="submit" class="primary-btn">Сохранить</button>
-            <button type="button" id="cancel-edit-btn" class="secondary-btn">Отмена</button>
-          </div>
-        </form>
+      <div class="filters">
+        <input id="list-search" type="search" placeholder="Поиск по названию или тексту..." autocomplete="off" />
+        <select id="category-filter">
+          <option value="">Все разделы</option>
+        </select>
       </div>
 
-      <div id="view-recent" class="hidden">
-        <h1>Недавние правки</h1>
-        <ul id="recent-list" class="recent-list"></ul>
-      </div>
+      <ul id="article-list" class="card-list"></ul>
+    </section>
 
-      <div id="view-trash" class="hidden">
-        <h1>Корзина</h1>
-        <ul id="trash-list" class="trash-list"></ul>
-      </div>
-    </main>
-  </div>
+    <!-- Редактор -->
+    <section id="view-editor" class="card hidden">
+      <h2 id="editor-heading">Новая статья</h2>
+      <form id="editor-form">
+        <label>
+          ID статьи (латиница, цифры, дефис)
+          <input id="edit-id" type="text" required />
+        </label>
+        <label>
+          Заголовок
+          <input id="edit-title" type="text" required />
+        </label>
+        <label>
+          Раздел
+          <input id="edit-category" type="text" placeholder="Например: Справка, Персонажи, Игры" />
+        </label>
+        <label id="delete-word-wrap">
+          Кодовое слово для удаления (задаётся один раз при создании)
+          <input id="edit-delete-word" type="text" autocomplete="off" />
+        </label>
+
+        <div class="editor-toolbar">
+          <button type="button" data-fmt="h2">Заголовок</button>
+          <button type="button" data-fmt="bold"><b>Ж</b></button>
+          <button type="button" data-fmt="italic"><i>К</i></button>
+          <button type="button" data-fmt="underline"><u>Ч</u></button>
+          <button type="button" data-fmt="strike"><s>З</s></button>
+          <button type="button" data-fmt="code">Код</button>
+          <button type="button" data-fmt="quote">Цитата</button>
+          <button type="button" data-fmt="hr">Линия</button>
+          <button type="button" data-fmt="tglink">Ссылка</button>
+          <button type="button" data-fmt="wikilink">[[Статья]]</button>
+        </div>
+
+        <label>
+          Текст статьи
+          <textarea id="edit-content" rows="14"></textarea>
+        </label>
+
+        <div class="editor-buttons">
+          <button type="submit" class="primary-btn">Сохранить</button>
+          <button type="button" id="cancel-edit-btn" class="secondary-btn">Отмена</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Недавние правки -->
+    <section id="view-recent" class="card hidden">
+      <h1>Недавние правки</h1>
+      <ul id="recent-list" class="card-list"></ul>
+    </section>
+
+    <!-- Корзина -->
+    <section id="view-trash" class="card hidden">
+      <h1>Корзина</h1>
+      <ul id="trash-list" class="card-list"></ul>
+    </section>
+  </main>
 
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="app.js"></script>
