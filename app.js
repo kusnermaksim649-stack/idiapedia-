@@ -26,15 +26,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9а-яё_-]+/g, "-").replace(/^-+|-+$/g, "");
 
-function setSidebarOpen(open) {
-  const isMobile = window.innerWidth <= 768;
-  const active = Boolean(open && isMobile);
-  $("sidebar").classList.toggle("open", active);
-  $("backdrop").classList.toggle("hidden", !active);
-  document.documentElement.style.overflow = active ? "hidden" : "";
-  document.body.style.overflow = active ? "hidden" : "";
-}
-
 function toast(msg) {
   const el = $("toast");
   el.textContent = msg;
@@ -48,8 +39,12 @@ function formatInline(raw) {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`)
     .replace(/\[\[([^\]]+)\]\]/g, (_, t) => {
       const clean = t.trim();
-      const found = Object.entries(articles).find(([id, a]) => id.toLowerCase() === clean.toLowerCase() || (a.title || "").toLowerCase() === clean.toLowerCase());
-      return found ? `<a href="#${encodeURIComponent(found[0])}">${clean}</a>` : `<a href="#${encodeURIComponent(slug(clean))}" class="missing-link">${clean}</a>`;
+      const found = Object.entries(articles).find(
+        ([id, a]) => id.toLowerCase() === clean.toLowerCase() || (a.title || "").toLowerCase() === clean.toLowerCase()
+      );
+      return found
+        ? `<a href="#${encodeURIComponent(found[0])}">${clean}</a>`
+        : `<a href="#${encodeURIComponent(slug(clean))}" class="missing-link">${clean}</a>`;
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/__([^_]+)__/g, "<u>$1</u>")
@@ -75,40 +70,86 @@ function formatContent(raw) {
     if (!line.trim()) { i++; continue; }
     if (line.startsWith("## ")) { out.push(`<h2>${formatInline(line.slice(3))}</h2>`); i++; continue; }
     const p = [];
-    while (i < lines.length && lines[i].trim() && !/^-{3,}\s*$/.test(lines[i].trim()) && !/^\s*>\s?/.test(lines[i]) && !lines[i].startsWith("## ")) p.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^-{3,}\s*$/.test(lines[i].trim()) && !/^\s*>\s?/.test(lines[i]) && !lines[i].startsWith("## ")) {
+      p.push(lines[i++]);
+    }
     out.push(`<p>${p.map(formatInline).join("<br>")}</p>`);
   }
   return out.join("");
 }
 
 function setView(name) {
-  for (const [k, id] of [["article", "view-article"], ["editor", "view-editor"], ["recent", "view-recent"], ["trash", "view-trash"]]) {
-    $(id).classList.toggle("hidden", k !== name);
+  const views = ["article", "articles", "editor", "recent", "trash"];
+  for (const v of views) {
+    $(`view-${v}`).classList.toggle("hidden", v !== name);
   }
-  setSidebarOpen(false);
+  window.scrollTo({ top: 0 });
 }
 
-function renderSidebar() {
-  const list = Object.entries(articles).sort((a, b) => (a[1].title || a[0]).localeCompare(b[1].title || b[0], "ru"));
-  $("article-count").textContent = list.length;
-  $("article-list").innerHTML = list
-    .map(([id, a]) => `<li><a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a><small>${esc(a.category || "Статья")}</small></li>`)
-    .join("");
+function updateCategoryOptions() {
+  const select = $("category-filter");
+  const current = select.value;
+  const cats = [...new Set(Object.values(articles).map((a) => (a.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  select.innerHTML = `<option value="">Все разделы</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  select.value = cats.includes(current) ? current : "";
+}
+
+function renderArticlesList() {
+  updateCategoryOptions();
+  const q = $("list-search").value.trim().toLowerCase();
+  const cat = $("category-filter").value;
+
+  const all = Object.entries(articles).sort((a, b) => (a[1].title || a[0]).localeCompare(b[1].title || b[0], "ru"));
+  $("article-count").textContent = all.length;
+
+  const filtered = all.filter(([id, a]) => {
+    const matchCat = !cat || (a.category || "").trim() === cat;
+    const matchQ = !q || `${id} ${a.title || ""} ${a.category || ""} ${a.content || ""}`.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
+  $("article-list").innerHTML = filtered.length
+    ? filtered.map(([id, a]) => `
+        <li class="list-item">
+          <div>
+            <a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a>
+            <small>${esc(a.category || "Без раздела")} · ID: ${esc(id)}</small>
+          </div>
+          <a href="#${encodeURIComponent(id)}" class="secondary-btn">Открыть</a>
+        </li>`).join("")
+    : `<li class="list-item"><small>Ничего не найдено.</small></li>`;
 }
 
 function renderRecent() {
   const list = Object.entries(articles).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
   $("recent-list").innerHTML = list.length
-    ? list.map(([id, a]) => `<li><a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a><span>${a.updatedAt ? new Date(a.updatedAt).toLocaleString("ru-RU") : ""}</span></li>`).join("")
-    : "<li>Пусто</li>";
+    ? list.map(([id, a]) => `
+        <li class="list-item">
+          <div>
+            <a href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a>
+            <small>${esc(a.category || "Без раздела")}</small>
+          </div>
+          <small>${a.updatedAt ? new Date(a.updatedAt).toLocaleString("ru-RU") : ""}</small>
+        </li>`).join("")
+    : `<li class="list-item"><small>Пока нет ни одной статьи.</small></li>`;
 }
 
 function renderTrash() {
   const list = Object.entries(trash).sort((a, b) => (b[1].deletedAt || 0) - (a[1].deletedAt || 0));
   $("trash-count").textContent = list.length;
   $("trash-list").innerHTML = list.length
-    ? list.map(([id, a]) => `<li class="trash-item"><div><strong>${esc(a.title || id)}</strong></div><div class="trash-item-actions"><button class="secondary-btn" data-restore="${esc(id)}">Восстановить</button><button class="danger-btn" data-purge="${esc(id)}">Удалить навсегда</button></div></li>`).join("")
-    : "<li>Корзина пуста</li>";
+    ? list.map(([id, a]) => `
+        <li class="list-item">
+          <div>
+            <strong>${esc(a.title || id)}</strong>
+            <small>ID: ${esc(id)}</small>
+          </div>
+          <div class="item-actions">
+            <button class="secondary-btn" data-restore="${esc(id)}">Восстановить</button>
+            <button class="danger-btn" data-purge="${esc(id)}">Удалить навсегда</button>
+          </div>
+        </li>`).join("")
+    : `<li class="list-item"><small>Корзина пуста.</small></li>`;
 }
 
 function renderArticle(id) {
@@ -119,7 +160,7 @@ function renderArticle(id) {
     $("article-category").textContent = "";
     $("article-title").textContent = isMain ? "Идиапедия" : `Статья «${id}» не найдена`;
     $("article-meta").textContent = "";
-    $("article-content").innerHTML = "<p>Нажмите <strong>«Редактировать»</strong> или <strong>«+ Статья»</strong>.</p>";
+    $("article-content").innerHTML = "<p>Нажмите <strong>«Редактировать»</strong> или <strong>«+ Статья»</strong>, чтобы создать страницу.</p>";
     $("delete-btn").classList.add("hidden");
     setView("article");
     return;
@@ -158,19 +199,17 @@ function wrap(before, after = "") {
 
 function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, "")) || "main";
+  if (h === "articles") { renderArticlesList(); setView("articles"); return; }
   if (h === "recent") { renderRecent(); setView("recent"); return; }
   if (h === "trash") { renderTrash(); setView("trash"); return; }
   renderArticle(h);
 }
 
-$("menu-toggle").onclick = () => setSidebarOpen(!$("sidebar").classList.contains("open"));
-$("backdrop").onclick = () => setSidebarOpen(false);
-window.addEventListener("resize", () => {
-  if (window.innerWidth > 768) setSidebarOpen(false);
-});
 $("edit-btn").onclick = () => openEditor(currentId);
 $("new-article-btn").onclick = () => openEditor(null);
 $("cancel-edit-btn").onclick = route;
+$("list-search").oninput = renderArticlesList;
+$("category-filter").onchange = renderArticlesList;
 
 document.querySelectorAll(".editor-toolbar button[data-fmt]").forEach((b) => {
   b.onclick = () => {
@@ -182,22 +221,28 @@ document.querySelectorAll(".editor-toolbar button[data-fmt]").forEach((b) => {
     if (f === "strike") wrap("~~", "~~");
     if (f === "code") wrap("`", "`");
     if (f === "quote") wrap("> ");
+    if (f === "hr") wrap("\n---\n", "");
     if (f === "wikilink") wrap("[[", "]]");
-    if (f === "tglink") { const u = prompt("Ссылка:", "https://"); if (u) wrap("[", `](${u.trim()})`); }
+    if (f === "tglink") {
+      const u = prompt("Ссылка:", "https://");
+      if (u) wrap("[", `](${u.trim()})`);
+    }
   };
 });
 
 $("delete-btn").onclick = async () => {
-  const art = articles[currentId]; if (!art || currentId === "main") return;
+  const art = articles[currentId];
+  if (!art || currentId === "main") return;
   if (art.deleteWord && prompt("Кодовое слово для удаления:")?.trim() !== art.deleteWord) return toast("Неверное слово");
   await set(ref(db, `trash/${currentId}`), { ...art, deletedAt: Date.now() });
   await remove(ref(db, `articles/${currentId}`));
-  location.hash = "#main";
-  toast("В корзине");
+  location.hash = "#articles";
+  toast("Статья перенесена в корзину");
 };
 
 $("trash-list").onclick = async (e) => {
-  const r = e.target.dataset.restore, p = e.target.dataset.purge;
+  const r = e.target.dataset.restore;
+  const p = e.target.dataset.purge;
   if (r && trash[r]) {
     const { deletedAt, ...d } = trash[r];
     await set(ref(db, `articles/${r}`), { ...d, updatedAt: Date.now() });
@@ -217,22 +262,42 @@ $("editor-form").onsubmit = async (e) => {
   const id = editingId || slug($("edit-id").value);
   if (!id) return toast("Укажите ID");
   if (isNew && articles[id]) return toast("ID уже занят");
-  const data = { title: $("edit-title").value.trim(), category: $("edit-category").value.trim(), content: $("edit-content").value, updatedAt: Date.now() };
+
+  const data = {
+    title: $("edit-title").value.trim(),
+    category: $("edit-category").value.trim(),
+    content: $("edit-content").value,
+    updatedAt: Date.now()
+  };
+
   if (isNew) {
     const w = $("edit-delete-word").value.trim();
     if (!w) return toast("Нужно кодовое слово");
     await set(ref(db, `articles/${id}`), { ...data, deleteWord: w });
-  } else await update(ref(db, `articles/${id}`), data);
+  } else {
+    await update(ref(db, `articles/${id}`), data);
+  }
   location.hash = `#${encodeURIComponent(id)}`;
   route();
   toast("Сохранено");
 };
 
-$("search-input").oninput = () => {
-  const q = $("search-input").value.trim().toLowerCase();
-  const box = $("search-results");
-  if (!q) return box.classList.add("hidden");
-  const m = Object.entries(articles).filter(([id, a]) => `${id} ${a.title || ""} ${a.content || ""}`.toLowerCase().includes(q));
+window.addEventListener("hashchange", route);
+
+onValue(articlesRef, (snap) => {
+  articles = snap.val() || {};
+  if (!$("view-articles").classList.contains("hidden")) renderArticlesList();
+  else if (!$("view-recent").classList.contains("hidden")) renderRecent();
+  else if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route();
+}, () => {
+  $("article-title").textContent = "Ошибка Firebase";
+});
+
+onValue(trashRef, (snap) => {
+  trash = snap.val() || {};
+  renderTrash();
+}, () => {});
+udes(q));
   box.innerHTML = m.length ? m.slice(0, 8).map(([id, a]) => `<a class="search-item" href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a>`).join("") : `<div class="search-item">Ничего не найдено</div>`;
   box.classList.remove("hidden");
 };
