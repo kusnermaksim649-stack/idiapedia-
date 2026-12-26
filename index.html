@@ -6,7 +6,7 @@
   <title>Идиапедия — Свободная энциклопедия</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body data-theme="light">
   <header class="topbar">
     <button id="menu-toggle" class="icon-btn" aria-label="Меню">☰</button>
     <a href="#main" class="logo">
@@ -27,6 +27,7 @@
         <a href="#main" class="nav-link">Главная страница</a>
         <a href="#recent" class="nav-link">Недавние правки</a>
         <a href="#trash" class="nav-link">Корзина (<span id="trash-count">0</span>)</a>
+        <a href="#settings" class="nav-link">Настройки</a>
       </div>
       <div class="sidebar-section">
         <h3>Статьи (<span id="article-count">0</span>)</h3>
@@ -36,8 +37,8 @@
 
     <main class="content">
       <div id="view-article" class="article-view">
-        <div class="article-header">
-          <div>
+        <div id="hero-banner" class="hero-banner">
+          <div class="hero-overlay">
             <div id="article-category" class="category-badge"></div>
             <h1 id="article-title">Загрузка...</h1>
           </div>
@@ -45,6 +46,15 @@
             <button id="edit-btn" class="secondary-btn">Редактировать</button>
             <button id="delete-btn" class="danger-btn">В корзину</button>
           </div>
+        </div>
+
+        <div id="global-update-box" class="global-update hidden">
+          <div class="global-update-head">
+            <strong>Глобальное обновление</strong>
+            <button id="edit-global-btn" class="secondary-btn small-btn">Изменить</button>
+          </div>
+          <p id="global-update-text"></p>
+          <small id="global-update-date"></small>
         </div>
 
         <div id="article-meta" class="article-meta"></div>
@@ -67,21 +77,52 @@
             <input id="edit-title" type="text" placeholder="Название статьи" required />
           </label>
           <label>
-            Категория
-            <input id="edit-category" type="text" placeholder="Например: Персонажи, Игры, Места, Справка" />
+            Раздел / тема (необязательно)
+            <input id="edit-category" type="text" placeholder="Например: Персонажи, Игры, Места" />
           </label>
           <label id="delete-word-wrap">
             Кодовое слово для удаления (задаётся один раз при создании)
             <input id="edit-delete-word" type="text" placeholder="Запомни это слово — оно понадобится для удаления" autocomplete="off" />
           </label>
+
+          <div class="hero-upload-row">
+            <span>Фото на фон заголовка (1 картинка, текст останется поверх):</span>
+            <div class="hero-upload-actions">
+              <input id="hero-file-input" type="file" accept="image/*" class="hidden" />
+              <button type="button" id="pick-hero-btn" class="secondary-btn">Выбрать фон</button>
+              <button type="button" id="clear-hero-btn" class="danger-btn">Убрать фон</button>
+            </div>
+            <small id="hero-status" class="muted-note">Фон не задан</small>
+          </div>
+
+          <div class="editor-toolbar" role="toolbar" aria-label="Форматирование">
+            <button type="button" data-fmt="bold" title="Жирный"><b>Ж</b></button>
+            <button type="button" data-fmt="italic" title="Курсив"><i>К</i></button>
+            <button type="button" data-fmt="underline" title="Подчёркнутый"><u>Ч</u></button>
+            <button type="button" data-fmt="strike" title="Зачёркнутый"><s>З</s></button>
+            <button type="button" data-fmt="code" title="Код">Код</button>
+            <button type="button" data-fmt="tglink" title="Ссылка как в Telegram">Ссылка</button>
+            <button type="button" data-fmt="wikilink" title="Ссылка на статью">[[Статья]]</button>
+            <button type="button" data-fmt="quote" title="Цитата">Цитата</button>
+            <button type="button" id="insert-photo-btn" title="Вставить фото в текст">Фото в текст</button>
+            <button type="button" id="insert-quote-photo-btn" title="Вставить фото в цитату">Фото в цитату</button>
+          </div>
+          <input id="media-file-input" type="file" accept="image/*" class="hidden" />
+
+          <p class="format-help">
+            Как писать просто: выделяй текст и жми кнопки выше. Ссылка: <code>[Текст](https://...)</code>, ссылка на статью: <code>[[Название]]</code>, цитата: <code>&gt; текст</code>. Фото кодируются в базу автоматически.
+          </p>
+
           <label>
-            Инфобокс (по одной строке в формате <code>Ключ: Значение</code>)
-            <textarea id="edit-infobox" rows="4" placeholder="Тип: Пример&#10;Статус: Активен&#10;Автор: Твоё имя"></textarea>
+            Текст статьи
+            <textarea id="edit-content" rows="14" placeholder="Напишите текст статьи..."></textarea>
           </label>
-          <label>
-            Текст статьи (поддерживаются ссылки вида <code>[[Название статьи]]</code> и заголовки с <code>## </code>)
-            <textarea id="edit-content" rows="12" placeholder="Напишите текст статьи..."></textarea>
-          </label>
+
+          <details class="legacy-box">
+            <summary>Старый блок данных (для совместимости с прошлыми статьями)</summary>
+            <textarea id="edit-infobox" rows="3" placeholder="Сохраняется, если уже было в статье"></textarea>
+          </details>
+
           <div class="editor-buttons">
             <button type="submit" class="primary-btn">Сохранить в Firebase</button>
             <button type="button" id="cancel-edit-btn" class="secondary-btn">Отмена</button>
@@ -99,11 +140,54 @@
         <p class="trash-hint">Здесь лежат удалённые статьи. Их можно восстановить или стереть навсегда (потребуется кодовое слово, заданное при создании).</p>
         <ul id="trash-list" class="trash-list"></ul>
       </div>
+
+      <div id="view-settings" class="settings-view hidden">
+        <h1>Настройки</h1>
+        <details class="deep-settings" open>
+          <summary>Оформление и система (глубокие настройки)</summary>
+          <div class="settings-body">
+            <div class="setting-row">
+              <div>
+                <strong>Тема оформления</strong>
+                <small>Светлая, тёмная или зелёная Идиапедия</small>
+              </div>
+              <select id="theme-select">
+                <option value="light">Светлая</option>
+                <option value="dark">Тёмная</option>
+                <option value="green">Зелёная</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <strong>Компактный текст</strong>
+                <small>Уменьшает межстрочный интервал и отступы</small>
+              </div>
+              <input id="compact-toggle" type="checkbox" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <strong>Скрывать старые таблицы-инфобоксы</strong>
+                <small>Не удаляет данные из Firebase, только прячет при чтении</small>
+              </div>
+              <input id="hide-legacy-infobox-toggle" type="checkbox" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <strong>Резервная копия статей</strong>
+                <small>Скачать JSON со всеми статьями и кодированными фото</small>
+              </div>
+              <button type="button" id="export-json-btn" class="secondary-btn">Скачать JSON</button>
+            </div>
+          </div>
+        </details>
+      </div>
     </main>
   </div>
 
   <div id="toast" class="toast hidden"></div>
-
   <script type="module" src="app.js"></script>
 </body>
 </html>
