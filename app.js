@@ -1,21 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-import { getDatabase, ref, onValue, set, update, remove } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBLrqYIjL1PZ7SH0tfWYadNZEOVfGaMB10",
-  authDomain: "idiapedia.firebaseapp.com",
-  databaseURL: "https://idiapedia-default-rtdb.firebaseio.com",
-  projectId: "idiapedia",
-  storageBucket: "idiapedia.firebasestorage.app",
-  messagingSenderId: "229912661080",
-  appId: "1:229912661080:web:0e31c0c495550d4b5a4e2d",
-  measurementId: "G-3WYLCG330J"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
-const articlesRef = ref(db, "articles");
-const trashRef = ref(db, "trash");
+const DB_URL = "https://idiapedia-default-rtdb.firebaseio.com";
 
 let articles = {};
 let trash = {};
@@ -23,15 +6,55 @@ let currentId = "main";
 let editingId = null;
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9а-яё_-]+/g, "-").replace(/^-+|-+$/g, "");
+const esc = (s) =>
+  String(s || "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+const slug = (s) =>
+  s.toLowerCase().trim().replace(/[^a-z0-9а-яё_-]+/g, "-").replace(/^-+|-+$/g, "");
 
 function toast(msg) {
   const el = $("toast");
+  if (!el) return;
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(toast.t);
   toast.t = setTimeout(() => el.classList.add("hidden"), 2500);
+}
+
+async function dbGet(path) {
+  const res = await fetch(`${DB_URL}/${path}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function dbPut(path, data) {
+  const res = await fetch(`${DB_URL}/${path}.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function dbPatch(path, data) {
+  const res = await fetch(`${DB_URL}/${path}.json`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function dbDelete(path) {
+  const res = await fetch(`${DB_URL}/${path}.json`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
 function formatInline(raw) {
@@ -79,8 +102,7 @@ function formatContent(raw) {
 }
 
 function setView(name) {
-  const views = ["article", "articles", "editor", "recent", "trash"];
-  for (const v of views) {
+  for (const v of ["article", "articles", "editor", "recent", "trash"]) {
     $(`view-${v}`).classList.toggle("hidden", v !== name);
   }
   window.scrollTo({ top: 0 });
@@ -89,7 +111,8 @@ function setView(name) {
 function updateCategoryOptions() {
   const select = $("category-filter");
   const current = select.value;
-  const cats = [...new Set(Object.values(articles).map((a) => (a.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  const cats = [...new Set(Object.values(articles).map((a) => (a.category || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "ru"));
   select.innerHTML = `<option value="">Все разделы</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   select.value = cats.includes(current) ? current : "";
 }
@@ -205,6 +228,21 @@ function route() {
   renderArticle(h);
 }
 
+async function syncAll() {
+  try {
+    const [a, t] = await Promise.all([dbGet("articles"), dbGet("trash").catch(() => ({}))]);
+    articles = a || {};
+    trash = t || {};
+    renderTrash();
+    route();
+  } catch (err) {
+    $("article-title").textContent = "Ошибка загрузки базы";
+    $("article-content").innerHTML = `<p>${esc(err.message)} <button id="retry-btn" class="secondary-btn">Повторить</button></p>`;
+    $("retry-btn")?.addEventListener("click", syncAll);
+    setView("article");
+  }
+}
+
 $("edit-btn").onclick = () => openEditor(currentId);
 $("new-article-btn").onclick = () => openEditor(null);
 $("cancel-edit-btn").onclick = route;
@@ -234,9 +272,10 @@ $("delete-btn").onclick = async () => {
   const art = articles[currentId];
   if (!art || currentId === "main") return;
   if (art.deleteWord && prompt("Кодовое слово для удаления:")?.trim() !== art.deleteWord) return toast("Неверное слово");
-  await set(ref(db, `trash/${currentId}`), { ...art, deletedAt: Date.now() });
-  await remove(ref(db, `articles/${currentId}`));
+  await dbPut(`trash/${currentId}`, { ...art, deletedAt: Date.now() });
+  await dbDelete(`articles/${currentId}`);
   location.hash = "#articles";
+  await syncAll();
   toast("Статья перенесена в корзину");
 };
 
@@ -245,13 +284,15 @@ $("trash-list").onclick = async (e) => {
   const p = e.target.dataset.purge;
   if (r && trash[r]) {
     const { deletedAt, ...d } = trash[r];
-    await set(ref(db, `articles/${r}`), { ...d, updatedAt: Date.now() });
-    await remove(ref(db, `trash/${r}`));
+    await dbPut(`articles/${r}`, { ...d, updatedAt: Date.now() });
+    await dbDelete(`trash/${r}`);
+    await syncAll();
     toast("Восстановлено");
   }
   if (p && trash[p]) {
     if (trash[p].deleteWord && prompt("Кодовое слово:")?.trim() !== trash[p].deleteWord) return toast("Неверное слово");
-    await remove(ref(db, `trash/${p}`));
+    await dbDelete(`trash/${p}`);
+    await syncAll();
     toast("Удалено навсегда");
   }
 };
@@ -273,51 +314,14 @@ $("editor-form").onsubmit = async (e) => {
   if (isNew) {
     const w = $("edit-delete-word").value.trim();
     if (!w) return toast("Нужно кодовое слово");
-    await set(ref(db, `articles/${id}`), { ...data, deleteWord: w });
+    await dbPut(`articles/${id}`, { ...data, deleteWord: w });
   } else {
-    await update(ref(db, `articles/${id}`), data);
+    await dbPatch(`articles/${id}`, data);
   }
   location.hash = `#${encodeURIComponent(id)}`;
-  route();
+  await syncAll();
   toast("Сохранено");
 };
 
 window.addEventListener("hashchange", route);
-
-onValue(articlesRef, (snap) => {
-  articles = snap.val() || {};
-  if (!$("view-articles").classList.contains("hidden")) renderArticlesList();
-  else if (!$("view-recent").classList.contains("hidden")) renderRecent();
-  else if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route();
-}, () => {
-  $("article-title").textContent = "Ошибка Firebase";
-});
-
-onValue(trashRef, (snap) => {
-  trash = snap.val() || {};
-  renderTrash();
-}, () => {});
-udes(q));
-  box.innerHTML = m.length ? m.slice(0, 8).map(([id, a]) => `<a class="search-item" href="#${encodeURIComponent(id)}">${esc(a.title || id)}</a>`).join("") : `<div class="search-item">Ничего не найдено</div>`;
-  box.classList.remove("hidden");
-};
-$("search-results").onclick = () => { $("search-results").classList.add("hidden"); $("search-input").value = ""; };
-window.addEventListener("hashchange", route);
-
-onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
-onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
-">Ничего не найдено</div>`;
-  box.classList.remove("hidden");
-};
-$("search-results").onclick = () => { $("search-results").classList.add("hidden"); $("search-input").value = ""; };
-window.addEventListener("hashchange", route);
-
-onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
-onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
-"; };
-window.addEventListener("hashchange", route);
-
-onValue(articlesRef, (snap) => { articles = snap.val() || {}; renderSidebar(); if ($("view-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
-onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
-ew-editor").classList.contains("hidden") && $("view-trash").classList.contains("hidden")) route(); }, () => { $("article-title").textContent = "Ошибка Firebase"; });
-onValue(trashRef, (snap) => { trash = snap.val() || {}; renderTrash(); }, () => {});
+syncAll();
